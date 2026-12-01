@@ -1,0 +1,5 @@
+[
+  {"op": "load", "arg": 100},
+  {"op": "load", "arg": 42},
+  {"op": "write", "arg": 0}
+]
