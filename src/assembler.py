@@ -7,7 +7,7 @@ from constants import (
     MASK_6BIT, MASK_8BIT, MASK_14BIT, MASK_24BIT, SHIFT_6
 )
 
-# Таблица соответствия: мнемоника -> код операции
+# Таблица соответствия: человекочитаемый код -> код операции
 OP_CODES = {
     "load": OP_LOAD,
     "read": OP_READ,

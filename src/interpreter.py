@@ -1,90 +1,59 @@
-"""
-Интерпретатор УВМ (Вариант 6).
-Стековая машина с выводом памяти в XML.
-"""
+"""Интерпретатор УВМ (Вариант 6). Этап 3: стек, память, XML-дамп."""
 import sys
 import xml.etree.ElementTree as ET
-
-# Константы команд
-OP_LOAD = 35
-OP_READ = 24
-OP_WRITE = 0
-OP_DIV = 14
-
-# Маски и сдвиги для распаковки байтов
-MASK_6BIT = 0x3F
-MASK_8BIT = 0xFF
-MASK_24BIT = 0xFFFFFF
-MASK_14BIT = 0x3FFF
-SHIFT_6 = 6
-MEMORY_SIZE = 65536
+from constants import (
+    OP_LOAD, OP_READ, OP_WRITE, OP_DIV,
+    MASK_6BIT, MASK_8BIT, MASK_14BIT, MASK_24BIT,
+    SHIFT_6, MEMORY_SIZE
+)
 
 
 class UVM:
-    """Учебная виртуальная машина."""
+    """Учебная виртуальная машина (стековая архитектура)."""
 
     def __init__(self):
         """Инициализация памяти, стека и указателя команд."""
         self.memory = [0] * MEMORY_SIZE
         self.stack = []
-        self.pc = 0  # Program Counter
-        self.program_size = 0  # Размер загруженной программы в байтах
+        self.pc = 0
+        self.program_size = 0  # размер загруженной программы в байтах
 
-    def load_program(self, filepath: str):
+    def load(self, filepath: str):
         """Загружает бинарник в память и запоминает его размер."""
         with open(filepath, "rb") as f:
             code = f.read()
-
         for i, byte in enumerate(code):
             self.memory[i] = byte
-
         self.program_size = len(code)
         print(f"Loaded {self.program_size} bytes.")
 
     def run(self):
-        """Основной цикл выполнения."""
-        # Цикл работает, пока указатель не выйдет за пределы программы
+        """Основной цикл выполнения команд."""
         while self.pc < self.program_size:
             opcode = self.memory[self.pc] & MASK_6BIT
-
-            if opcode == OP_LOAD:
-                # 4 байта
-                val = self._read_bytes(4)
-                const = (val >> SHIFT_6) & MASK_24BIT
-                self.stack.append(const)
-
-            elif opcode == OP_READ:
-                # 2 байта
-                val = self._read_bytes(2)
-                offset = (val >> SHIFT_6) & MASK_8BIT
-                addr = self.stack.pop() + offset
-                self.stack.append(self.memory[addr])
-
-            elif opcode == OP_WRITE:
-                # 2 байта
-                val = self._read_bytes(2)
-                offset = (val >> SHIFT_6) & MASK_8BIT
-                data = self.stack.pop()
-                addr = self.stack.pop() + offset
-                self.memory[addr] = data
-
-            elif opcode == OP_DIV:
-                # 3 байта
-                val = self._read_bytes(3)
-                addr = (val >> SHIFT_6) & MASK_14BIT
-
-                # Первый операнд: значение в памяти по адресу (вершина стека)
-                addr1 = self.stack.pop()
-                op1 = self.memory[addr1]
-                # Второй операнд: элемент, снятый с вершины стека
-                op2 = self.stack.pop()
-                # Результат в память по адресу (поле B)
-                self.memory[addr] = op1 // op2 if op2 != 0 else 0
-
-            else:
-                # Если встретили неизвестную команду, останавливаемся
-                print(f"Unknown opcode {opcode} at PC={self.pc}. Stopping.")
+            if not self._execute(opcode):
                 break
+
+    def _execute(self, opcode: int) -> bool:
+        """Выполняет одну команду по коду операции."""
+        if opcode == OP_LOAD:
+            self._do_load()
+        elif opcode == OP_READ:
+            self._do_read()
+        elif opcode == OP_WRITE:
+            self._do_write()
+        elif opcode == OP_DIV:
+            self._do_div()
+        else:
+            print(f"Unknown opcode {opcode} at PC={self.pc}.")
+            return False
+        return True
+
+    def _pop(self) -> int:
+        """Снимает значение со стека с проверкой на пустоту."""
+        if not self.stack:
+            raise RuntimeError("Stack underflow: pop из пустого стека")
+        return self.stack.pop()
 
     def _read_bytes(self, count: int) -> int:
         """Читает count байт из памяти и сдвигает PC."""
@@ -92,14 +61,42 @@ class UVM:
         self.pc += count
         return int.from_bytes(chunk, byteorder="little")
 
-    def dump_memory(self, filepath: str, start: int, end: int):
+    def _do_load(self):
+        """load: положить константу на стек (4 байта)."""
+        val = self._read_bytes(4)
+        self.stack.append((val >> SHIFT_6) & MASK_24BIT)
+
+    def _do_read(self):
+        """read: снять адрес, прибавить смещение, положить значение (2 байта)."""
+        val = self._read_bytes(2)
+        offset = (val >> SHIFT_6) & MASK_8BIT
+        addr = self._pop() + offset
+        self.stack.append(self.memory[addr])
+
+    def _do_write(self):
+        """write: снять значение и адрес, записать в память (2 байта)."""
+        val = self._read_bytes(2)
+        offset = (val >> SHIFT_6) & MASK_8BIT
+        data = self._pop()
+        addr = self._pop() + offset
+        self.memory[addr] = data
+
+    def _do_div(self):
+        """div: деление двух операндов, результат в память (3 байта)."""
+        val = self._read_bytes(3)
+        addr_res = (val >> SHIFT_6) & MASK_14BIT
+        addr1 = self._pop()
+        op1 = self.memory[addr1]
+        op2 = self._pop()
+        self.memory[addr_res] = op1 // op2 if op2 != 0 else 0
+
+    def dump_xml(self, filepath: str, start: int, end: int):
         """Сохраняет участок памяти в XML."""
         root = ET.Element("memory")
         for addr in range(start, end + 1):
             cell = ET.SubElement(root, "cell")
             cell.set("address", str(addr))
             cell.text = str(self.memory[addr])
-
         tree = ET.ElementTree(root)
         ET.indent(tree, space="  ")
         tree.write(filepath, encoding="utf-8", xml_declaration=True)
@@ -107,18 +104,19 @@ class UVM:
 
 
 def main():
-    """Точка входа."""
+    """Точка входа интерпретатора."""
     if len(sys.argv) < 5:
-        print("Usage: python interpreter.py <prog.bin> <dump.xml> <start> <end>")
+        print("Использование: python interpreter.py <prog.bin> <dump.xml> <start> <end>")
         sys.exit(1)
 
-    vvm = UVM()
-    vvm.load_program(sys.argv[1])
-    vvm.run()
+    uvm = UVM()
+    uvm.load(sys.argv[1])
+    try:
+        uvm.run()
+    except RuntimeError as e:
+        print(f"Ошибка выполнения: {e}")
 
-    start_addr = int(sys.argv[3])
-    end_addr = int(sys.argv[4])
-    vvm.dump_memory(sys.argv[2], start_addr, end_addr)
+    uvm.dump_xml(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
 
 
 if __name__ == "__main__":
