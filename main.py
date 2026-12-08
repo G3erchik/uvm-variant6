@@ -1,16 +1,38 @@
-# This is a sample Python script.
+"""Точка входа в проект УВМ вариант 6.
 
-# Press Shift+F10 to execute it or replace it with your code.
-# Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
+Этот файл запускает ассемблер или интерпретатор
+в зависимости от переданных аргументов.
+"""
+import sys
+from src.assembler import main as assembler_main
+from src.interpreter import main as interpreter_main
 
 
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press Ctrl+F8 to toggle the breakpoint.
+def print_usage():
+    """Выводит справку по использованию."""
+    print("Использование:")
+    print("  python main.py assemble <input.json> <output.bin> [-t]")
+    print("  python main.py run <prog.bin> <dump.xml> <start> <end>")
 
 
-# Press the green button in the gutter to run the script.
-if __name__ == '__main__':
-    print_hi('PyCharm')
+def main():
+    """Главная функция проекта."""
+    if len(sys.argv) < 2:
+        print_usage()
+        sys.exit(1)
 
-# See PyCharm help at https://www.jetbrains.com/help/pycharm/
+    command = sys.argv[1]
+
+    if command == "assemble":
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
+        assembler_main()
+    elif command == "run":
+        sys.argv = [sys.argv[0]] + sys.argv[2:]
+        interpreter_main()
+    else:
+        print_usage()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

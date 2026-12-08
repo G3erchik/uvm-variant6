@@ -1,0 +1,23 @@
+[
+  {"op": "load", "arg": 10},
+  {"op": "load", "arg": 100},
+  {"op": "write", "arg": 0},
+  {"op": "load", "arg": 20},
+  {"op": "load", "arg": 101},
+  {"op": "write", "arg": 0},
+  {"op": "load", "arg": 30},
+  {"op": "load", "arg": 102},
+  {"op": "write", "arg": 0},
+  {"op": "load", "arg": 100},
+  {"op": "read", "arg": 0},
+  {"op": "load", "arg": 200},
+  {"op": "write", "arg": 0},
+  {"op": "load", "arg": 101},
+  {"op": "read", "arg": 0},
+  {"op": "load", "arg": 201},
+  {"op": "write", "arg": 0},
+  {"op": "load", "arg": 102},
+  {"op": "read", "arg": 0},
+  {"op": "load", "arg": 202},
+  {"op": "write", "arg": 0}
+]

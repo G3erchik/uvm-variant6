@@ -1,13 +1,17 @@
-"""Ассемблер УВМ (Вариант 6). Этапы 1-2: JSON -> промежуточное -> машинный код."""
+"""Ассемблер УВМ вариант 6.
+
+Этапы 1-2: трансляция JSON в промежуточное
+представление и упаковка в машинный код.
+"""
 import sys
 import json
 import os
 from constants import (
     OP_LOAD, OP_READ, OP_WRITE, OP_DIV,
-    MASK_6BIT, MASK_8BIT, MASK_14BIT, MASK_24BIT, SHIFT_6
+    MASK_6BIT, MASK_8BIT, MASK_14BIT,
+    MASK_24BIT, SHIFT_6
 )
 
-# Таблица соответствия: человекочитаемый код -> код операции
 OP_CODES = {
     "load": OP_LOAD,
     "read": OP_READ,
@@ -15,15 +19,39 @@ OP_CODES = {
     "div": OP_DIV,
 }
 
+EXPECTED_SIZES = {
+    "load": 4,
+    "div": 3,
+    "read": 2,
+    "write": 2,
+}
+
 
 def load_program(filepath: str) -> list:
-    """Читает список команд из JSON-файла."""
+    """Читает список команд из JSON-файла.
+
+    Args:
+        filepath: путь к JSON-файлу с программой.
+
+    Returns:
+        Список словарей с командами.
+    """
     with open(filepath, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
 def to_intermediate(program: list) -> list:
-    """Транслирует JSON в промежуточное представление (список полей A, B)."""
+    """Транслирует JSON в промежуточное представление.
+
+    Преобразует список команд в список словарей
+    с полями op, A и B.
+
+    Args:
+        program: список команд из JSON.
+
+    Returns:
+        Список словарей промежуточного представления.
+    """
     intermediate = []
     for cmd in program:
         op = cmd["op"]
@@ -38,78 +66,158 @@ def to_intermediate(program: list) -> list:
 
 
 def encode_command(cmd: dict) -> bytes:
-    """Упаковывает команду из промежуточного представления в байты."""
+    """Упаковывает команду в байты машинного кода.
+
+    Args:
+        cmd: словарь с полями op, A, B.
+
+    Returns:
+        Байты машинного кода команды.
+    """
     a, b = cmd["A"], cmd["B"]
-    if cmd["op"] == "load":
-        packed = (a & MASK_6BIT) | ((b & MASK_24BIT) << SHIFT_6)
-        return packed.to_bytes(4, byteorder="little")
-    if cmd["op"] in ("read", "write"):
-        packed = (a & MASK_6BIT) | ((b & MASK_8BIT) << SHIFT_6)
-        return packed.to_bytes(2, byteorder="little")
-    if cmd["op"] == "div":
-        packed = (a & MASK_6BIT) | ((b & MASK_14BIT) << SHIFT_6)
-        return packed.to_bytes(3, byteorder="little")
-    raise ValueError(f"Неизвестная команда: {cmd['op']}")
+    op = cmd["op"]
+
+    if op == "load":
+        return _pack_load(a, b)
+    if op in ("read", "write"):
+        return _pack_read_write(a, b)
+    if op == "div":
+        return _pack_div(a, b)
+
+    raise ValueError(f"Неизвестная команда: {op}")
+
+
+def _pack_load(a: int, b: int) -> bytes:
+    """Упаковывает команду load в 4 байта.
+
+    Args:
+        a: код операции.
+        b: аргумент команды.
+
+    Returns:
+        4 байта машинного кода.
+    """
+    packed = (a & MASK_6BIT) | ((b & MASK_24BIT) << SHIFT_6)
+    return packed.to_bytes(4, byteorder="little")
+
+
+def _pack_read_write(a: int, b: int) -> bytes:
+    """Упаковывает команды read/write в 2 байта.
+
+    Args:
+        a: код операции.
+        b: аргумент команды.
+
+    Returns:
+        2 байта машинного кода.
+    """
+    packed = (a & MASK_6BIT) | ((b & MASK_8BIT) << SHIFT_6)
+    return packed.to_bytes(2, byteorder="little")
+
+
+def _pack_div(a: int, b: int) -> bytes:
+    """Упаковывает команду div в 3 байта.
+
+    Args:
+        a: код операции.
+        b: аргумент команды.
+
+    Returns:
+        3 байта машинного кода.
+    """
+    packed = (a & MASK_6BIT) | ((b & MASK_14BIT) << SHIFT_6)
+    return packed.to_bytes(3, byteorder="little")
 
 
 def get_expected_size(cmd: dict) -> int:
-    """Возвращает ожидаемый размер команды в байтах по спецификации."""
-    if cmd["op"] == "load":
-        return 4
-    if cmd["op"] == "div":
-        return 3
-    return 2  # read и write
+    """Возвращает ожидаемый размер команды в байтах.
+
+    Args:
+        cmd: словарь с полем op.
+
+    Returns:
+        Ожидаемый размер в байтах.
+    """
+    return EXPECTED_SIZES.get(cmd["op"], 2)
+
+
+def print_intermediate(intermediate: list):
+    """Выводит промежуточное представление на экран.
+
+    Args:
+        intermediate: список словарей IR.
+    """
+    print()
+    print("=" * 50)
+    print("ЭТАП 1: Промежуточное представление")
+    print("=" * 50)
+    for i, cmd in enumerate(intermediate):
+        op = cmd["op"]
+        a = cmd["A"]
+        b = cmd["B"]
+        print(f"Команда {i+1}: {op:6s} | A={a:2d} | B={b:4d}")
+
+
+def print_machine_code(machine_code: bytearray):
+    """Выводит машинный код в hex-формате.
+
+    Args:
+        machine_code: байты машинного кода.
+    """
+    print()
+    print("=" * 50)
+    print("ЭТАП 2: Машинный код")
+    print("=" * 50)
+    hex_str = " ".join(f"0x{b:02X}" for b in machine_code)
+    print("Hex bytes:", hex_str)
+    print(f"Размер: {len(machine_code)} байт")
+
+
+def validate_file_size(filepath: str, expected: int):
+    """Проверяет размер выходного файла.
+
+    Args:
+        filepath: путь к файлу.
+        expected: ожидаемый размер в байтах.
+    """
+    file_size = os.path.getsize(filepath)
+    print(f"Размер выходного файла: {file_size} байт")
+    if file_size == expected:
+        print("✓ Размер файла соответствует спецификации")
+    else:
+        print(f"✗ Ошибка: ожидалось {expected} байт")
 
 
 def main():
     """Точка входа ассемблера."""
     if len(sys.argv) < 3:
-        print("Использование: python assembler.py <input.json> <output.bin> [-t]")
+        msg = "Использование: python assembler.py "
+        msg += "<input.json> <output.bin> [-t]"
+        print(msg)
         sys.exit(1)
 
     test_mode = "-t" in sys.argv
+    input_file = sys.argv[1]
+    output_file = sys.argv[2]
 
-    # Шаг 1: читаем JSON
-    program = load_program(sys.argv[1])
-
-    # Шаг 2: транслируем в промежуточное представление (Этап 1)
+    program = load_program(input_file)
     intermediate = to_intermediate(program)
 
-    # Шаг 3: упаковываем в машинный код (Этап 2)
     machine_code = bytearray()
     for cmd in intermediate:
         machine_code.extend(encode_command(cmd))
 
-    # Шаг 4: записываем бинарник
-    with open(sys.argv[2], "wb") as f:
+    with open(output_file, "wb") as f:
         f.write(machine_code)
 
-    print(f"Ассемблировано команд: {len(intermediate)}")
+    count = len(intermediate)
+    print(f"Ассемблировано команд: {count}")
 
-    # Шаг 5: в режиме -t выводим подробную информацию
     if test_mode:
-        print()
-        print("=" * 50)
-        print("ЭТАП 1: Промежуточное представление")
-        print("=" * 50)
-        for i, cmd in enumerate(intermediate):
-            print(f"Команда {i+1}: {cmd['op']:6s} | A={cmd['A']:2d} | B={cmd['B']:4d}")
-
-        print()
-        print("=" * 50)
-        print("ЭТАП 2: Машинный код")
-        print("=" * 50)
-        print("Hex bytes:", " ".join(f"0x{b:02X}" for b in machine_code))
-        print(f"Размер: {len(machine_code)} байт")
-
-        # Проверка размера файла (Этап 2)
-        file_size = os.path.getsize(sys.argv[2])
-        expected_size = sum(get_expected_size(cmd) for cmd in intermediate)
-        print(f"Размер выходного файла: {file_size} байт")
-        if file_size == expected_size:
-            print("✓ Размер файла соответствует спецификации")
-        else:
-            print(f"✗ Ошибка: ожидалось {expected_size} байт")
+        print_intermediate(intermediate)
+        print_machine_code(machine_code)
+        expected = sum(get_expected_size(c) for c in intermediate)
+        validate_file_size(output_file, expected)
 
 
 if __name__ == "__main__":

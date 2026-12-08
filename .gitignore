@@ -1,6 +1,7 @@
 __pycache__/
 *.bin
 *.xml
+dump.json
 .idea/
 venv/
 *.pyc
